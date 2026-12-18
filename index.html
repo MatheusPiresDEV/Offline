@@ -109,12 +109,73 @@
       padding: 14px 10px 10px;
       margin-top: 10px;
     }
-    .speed-digital {
-      margin-top: -8px;
-      text-align: center;
-    }
+    .speed-digital { margin-top: -8px; text-align: center; }
     .speed-kmh { font-size: 2rem; font-weight: 800; color: var(--text); line-height: 1.05; }
     .speed-sub { font-size: 0.82rem; color: var(--cyan); margin-top: 2px; }
+    .mode-switch {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .mode-btn {
+      background: var(--card-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 9px 10px;
+      font-size: 0.82rem;
+      font-weight: 700;
+    }
+    .mode-btn.active {
+      background: #163247;
+      color: #e0f2fe;
+      border-color: var(--cyan);
+    }
+    .compass-box {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background: #10141d;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 12px;
+      margin-top: 10px;
+    }
+    .compass-readout {
+      margin-top: 8px;
+      text-align: center;
+      font-size: 1rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+    .compass-hint {
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-top: 3px;
+      text-align: center;
+    }
+    .level-bar {
+      width: 100%;
+      height: 18px;
+      background: #19202e;
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      position: relative;
+      margin-top: 6px;
+      overflow: hidden;
+    }
+    .level-bubble {
+      width: 28px;
+      height: 14px;
+      border-radius: 999px;
+      background: var(--green);
+      position: absolute;
+      top: 1px;
+      left: 50%;
+      transform: translateX(-50%);
+      transition: left 0.12s linear;
+    }
     .gps-stat {
       font-size: 0.92rem;
       color: var(--text);
@@ -411,7 +472,7 @@
     const STORAGE_KEY = 'caderno_albuns_pwa_v1';
     const LAST_GPS_KEY = 'caderno_ultimo_gps_v1';
     const CASA_FIXA = { lat: -25.37516, lon: -49.19349 };
-    const VELOCIDADE_MAX_ESCALA = 60; // km/h no ponteiro
+    const VELOCIDADE_MAX_ESCALA = 60;
 
     const PESO_NOTAS = {
       "Foda": 10, "Otimaa": 9, "Otima": 8, "Boa": 7,
@@ -481,10 +542,21 @@
       { banda: "Black Sabbath", albuns: [] }
     ];
 
+    const RUMOS = [
+      'norte', 'norte-nordeste', 'nordeste', 'leste-nordeste',
+      'leste', 'leste-sudeste', 'sudeste', 'sul-sudeste',
+      'sul', 'sul-sudoeste', 'sudoeste', 'oeste-sudoeste',
+      'oeste', 'oeste-noroeste', 'noroeste', 'norte-noroeste'
+    ];
+
     let abaAtual = 'albuns';
+    let modoBussola = 'normal'; // 'normal' | 'casa'
     let faixasDraft = [];
     let flagContext = null;
     let watchId = null;
+    let orientacaoAtiva = false;
+    let headingAtual = null; // 0-359
+    let inclinacao = { beta: 0, gamma: 0 };
     let gpsStatusMsg = 'Aguardando sinal contínuo...';
 
     const ler = () => {
@@ -506,14 +578,30 @@
       toast._t = setTimeout(() => el.classList.remove('show'), 2200);
     }
 
+    function toRad(v) { return (v * Math.PI) / 180; }
+    function toDeg(v) { return (v * 180) / Math.PI; }
+
     function haversineKm(lat1, lon1, lat2, lon2) {
       const R = 6371;
-      const toRad = (v) => (v * Math.PI) / 180;
       const dLat = toRad(lat2 - lat1);
       const dLon = toRad(lon2 - lon1);
       const a = Math.sin(dLat / 2) ** 2 +
                 Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
       return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function rumoParaCasaDeg(lat, lon) {
+      const y = Math.sin(toRad(CASA_FIXA.lon - lon)) * Math.cos(toRad(CASA_FIXA.lat));
+      const x = Math.cos(toRad(lat)) * Math.sin(toRad(CASA_FIXA.lat)) -
+                Math.sin(toRad(lat)) * Math.cos(toRad(CASA_FIXA.lat)) * Math.cos(toRad(CASA_FIXA.lon - lon));
+      return (toDeg(Math.atan2(y, x)) + 360) % 360;
+    }
+
+    function grausParaTexto(deg) {
+      if (deg === null || deg === undefined || Number.isNaN(deg)) return 'sem leitura';
+      const norm = ((deg % 360) + 360) % 360;
+      const idx = Math.round(norm / 22.5) % 16;
+      return `${Math.round(norm)} graus ${RUMOS[idx]}`;
     }
 
     function atualizarPonteiro(kmh) {
@@ -524,12 +612,89 @@
       needle.setAttribute('transform', `rotate(${angle.toFixed(1)} 110 110)`);
     }
 
+    function lidarOrientacao(ev) {
+      let heading = null;
+      if (typeof ev.webkitCompassHeading === 'number' && !Number.isNaN(ev.webkitCompassHeading)) {
+        heading = ev.webkitCompassHeading;
+      } else if (ev.absolute && typeof ev.alpha === 'number') {
+        heading = (360 - ev.alpha) % 360;
+      } else if (typeof ev.alpha === 'number') {
+        heading = (360 - ev.alpha) % 360;
+      }
+      if (heading !== null) headingAtual = heading;
+      inclinacao = {
+        beta: typeof ev.beta === 'number' ? ev.beta : 0,
+        gamma: typeof ev.gamma === 'number' ? ev.gamma : 0
+      };
+      if (abaAtual === 'gps') atualizarVisualBussola();
+    }
+
+    function ativarSensoresOrientacao() {
+      const pedir = () => {
+        window.addEventListener('deviceorientationabsolute', lidarOrientacao, true);
+        window.addEventListener('deviceorientation', lidarOrientacao, true);
+        orientacaoAtiva = true;
+        toast('Sensores de bússola e nível ativados');
+      };
+
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        DeviceOrientationEvent.requestPermission()
+          .then((res) => { if (res === 'granted') pedir(); else toast('Permissão de bússola negada'); })
+          .catch(() => toast('Não foi possível pedir permissão de bússola'));
+      } else {
+        pedir();
+      }
+    }
+
+    function atualizarVisualBussola() {
+      const ultimo = lerUltimoGps();
+      const bearingCasa = ultimo ? rumoParaCasaDeg(ultimo.lat, ultimo.lon) : null;
+      const anguloMostrado = modoBussola === 'casa' ? bearingCasa : headingAtual;
+
+      const rose = document.getElementById('compass-rose');
+      const pointer = document.getElementById('compass-pointer');
+      const readout = document.getElementById('compass-readout');
+      const hint = document.getElementById('compass-hint');
+      const bubble = document.getElementById('level-bubble');
+      const levelText = document.getElementById('level-text');
+
+      if (rose && pointer) {
+        if (modoBussola === 'normal') {
+          const rot = headingAtual !== null ? -headingAtual : 0;
+          rose.setAttribute('transform', `rotate(${rot.toFixed(1)} 110 110)`);
+          pointer.setAttribute('transform', 'rotate(0 110 110)');
+        } else {
+          const base = headingAtual !== null ? headingAtual : 0;
+          const rel = bearingCasa !== null ? (bearingCasa - base + 360) % 360 : 0;
+          rose.setAttribute('transform', `rotate(${(-base).toFixed(1)} 110 110)`);
+          pointer.setAttribute('transform', `rotate(${rel.toFixed(1)} 110 110)`);
+        }
+      }
+
+      if (readout) {
+        readout.textContent = modoBussola === 'casa'
+          ? `Casa em ${grausParaTexto(bearingCasa)}`
+          : `Apontando para ${grausParaTexto(headingAtual)}`;
+      }
+      if (hint) {
+        hint.textContent = modoBussola === 'casa'
+          ? 'Seta roxa indica a direção aproximada de -25.37516, -49.19349 (funciona offline mesmo sem bússola).'
+          : (orientacaoAtiva ? 'Rosa dos ventos girando com o sensor do aparelho.' : 'Toque em "Ativar bússola/nível" se o ponteiro não girar.');
+      }
+      if (bubble && levelText) {
+        const clampedGamma = Math.max(-45, Math.min(45, inclinacao.gamma));
+        const pct = 50 + (clampedGamma / 45) * 42;
+        bubble.style.left = `${pct.toFixed(1)}%`;
+        levelText.textContent = `Lateral: ${inclinacao.gamma.toFixed(1)}° • Frente/trás: ${inclinacao.beta.toFixed(1)}°`;
+      }
+    }
+
     function iniciarWatchGps() {
       if (watchId !== null || !navigator.geolocation) return;
       gpsStatusMsg = 'Rastreando continuamente...';
       watchId = navigator.geolocation.watchPosition(
         (pos) => {
-          const { latitude, longitude, speed } = pos.coords;
+          const { latitude, longitude, speed, altitude } = pos.coords;
           const anterior = lerUltimoGps();
           let kmh = null;
           let estimada = false;
@@ -549,7 +714,8 @@
           }
 
           const nos = kmh !== null ? Number((kmh / 1.852).toFixed(1)) : null;
-          const dado = { lat: latitude, lon: longitude, kmh, nos, estimada, ts: pos.timestamp || Date.now() };
+          const alt = typeof altitude === 'number' && !Number.isNaN(altitude) ? Math.round(altitude) : null;
+          const dado = { lat: latitude, lon: longitude, kmh, nos, estimada, alt, ts: pos.timestamp || Date.now() };
           localStorage.setItem(LAST_GPS_KEY, JSON.stringify(dado));
           gpsStatusMsg = estimada ? 'Ativo (velocidade estimada por deslocamento)' : 'Ativo (sinal contínuo)';
           if (abaAtual === 'gps') render();
@@ -573,9 +739,7 @@
       if (!g) return 'Nenhuma coordenada registrada.';
       const dist = haversineKm(CASA_FIXA.lat, CASA_FIXA.lon, g.lat, g.lon);
       const partes = [`${g.lat.toFixed(5)}, ${g.lon.toFixed(5)}`, `~${dist.toFixed(1)} km de casa`];
-      if (g.kmh !== null && g.kmh !== undefined) {
-        partes.push(`${g.kmh} km/h (${g.nos} nós)`);
-      }
+      if (g.kmh !== null && g.kmh !== undefined) partes.push(`${g.kmh} km/h (${g.nos} nós)`);
       return partes.join(' • ');
     }
 
@@ -683,11 +847,12 @@
       const kmh = ultimo && ultimo.kmh !== null && ultimo.kmh !== undefined ? ultimo.kmh : 0;
       const nos = ultimo && ultimo.nos !== null && ultimo.nos !== undefined ? ultimo.nos : '—';
       const dist = ultimo ? haversineKm(CASA_FIXA.lat, CASA_FIXA.lon, ultimo.lat, ultimo.lon) : null;
+      const altText = ultimo && ultimo.alt !== null ? `${ultimo.alt} m (GPS)` : 'indisponível no navegador';
 
       const card = document.createElement('div');
       card.className = 'card';
       card.innerHTML = `
-        <h2 style="margin:0 0 4px; font-size:1rem;">Velocímetro & GPS Contínuo</h2>
+        <h2 style="margin:0 0 4px; font-size:1rem;">Velocímetro, Bússola & GPS</h2>
         <div style="font-size:0.78rem; color:var(--muted);">${gpsStatusMsg}</div>
 
         <div class="gauge-wrap">
@@ -705,6 +870,44 @@
           </div>
         </div>
 
+        <div class="mode-switch">
+          <button type="button" class="mode-btn ${modoBussola === 'normal' ? 'active' : ''}" id="btn-modo-normal">Bússola normal</button>
+          <button type="button" class="mode-btn ${modoBussola === 'casa' ? 'active' : ''}" id="btn-modo-casa">Rumo de casa</button>
+        </div>
+
+        <div class="compass-box">
+          <svg width="220" height="220" viewBox="0 0 220 220" aria-label="Bússola">
+            <circle cx="110" cy="110" r="96" fill="#0d1118" stroke="#2a3142" stroke-width="3" />
+            <g id="compass-rose">
+              <line x1="110" y1="22" x2="110" y2="198" stroke="#262e40" stroke-width="1.5" />
+              <line x1="22" y1="110" x2="198" y2="110" stroke="#262e40" stroke-width="1.5" />
+              <line x1="48" y1="48" x2="172" y2="172" stroke="#1e2534" stroke-width="1.5" />
+              <line x1="172" y1="48" x2="48" y2="172" stroke="#1e2534" stroke-width="1.5" />
+              <text x="110" y="36" text-anchor="middle" fill="#f472b6" font-size="13" font-weight="800">N</text>
+              <text x="166" y="64" text-anchor="middle" fill="#9aa5b4" font-size="10" font-weight="700">NE</text>
+              <text x="188" y="114" text-anchor="middle" fill="#eef2f7" font-size="12" font-weight="700">L</text>
+              <text x="166" y="164" text-anchor="middle" fill="#9aa5b4" font-size="10" font-weight="700">SE</text>
+              <text x="110" y="192" text-anchor="middle" fill="#eef2f7" font-size="12" font-weight="700">S</text>
+              <text x="54" y="164" text-anchor="middle" fill="#9aa5b4" font-size="10" font-weight="700">SO</text>
+              <text x="32" y="114" text-anchor="middle" fill="#eef2f7" font-size="12" font-weight="700">O</text>
+              <text x="54" y="64" text-anchor="middle" fill="#9aa5b4" font-size="10" font-weight="700">NO</text>
+            </g>
+            <g id="compass-pointer">
+              <polygon points="110,38 119,112 110,104 101,112" fill="#7c5cff" />
+              <circle cx="110" cy="110" r="7" fill="#eef2f7" />
+            </g>
+          </svg>
+          <div class="compass-readout" id="compass-readout"></div>
+          <div class="compass-hint" id="compass-hint"></div>
+          <button type="button" class="ghost small" id="btn-sensores" style="margin-top:8px;">Ativar bússola / nível</button>
+        </div>
+
+        <div class="gps-stat">
+          <div class="lbl">Nível de superfície (aproximado pelo giroscópio)</div>
+          <div class="level-bar"><div class="level-bubble" id="level-bubble"></div></div>
+          <div class="val" id="level-text" style="margin-top:6px; font-size:0.82rem;">Lateral: 0.0° • Frente/trás: 0.0°</div>
+        </div>
+
         <div class="gps-stat">
           <div class="lbl">Casa (fixa)</div>
           <div class="val">${CASA_FIXA.lat.toFixed(5)}, ${CASA_FIXA.lon.toFixed(5)}</div>
@@ -713,13 +916,25 @@
           <div class="lbl">Posição atual</div>
           <div class="val">${ultimo ? `${ultimo.lat.toFixed(5)}, ${ultimo.lon.toFixed(5)}` : 'Sem leitura ainda'}</div>
         </div>
-        <div class="gps-stat">
-          <div class="lbl">Distância estimada até casa</div>
-          <div class="val">${dist !== null ? `~${dist.toFixed(1)} km` : '—'}</div>
+        <div class="row-2" style="margin-top:8px;">
+          <div class="gps-stat" style="margin-top:0;">
+            <div class="lbl">Distância estimada até casa</div>
+            <div class="val">${dist !== null ? `~${dist.toFixed(1)} km` : '—'}</div>
+          </div>
+          <div class="gps-stat" style="margin-top:0;">
+            <div class="lbl">Altitude / barômetro</div>
+            <div class="val" style="font-size:0.84rem;">${altText}</div>
+          </div>
         </div>
       `;
       box.appendChild(card);
+
       atualizarPonteiro(kmh);
+      atualizarVisualBussola();
+
+      document.getElementById('btn-modo-normal').onclick = () => { modoBussola = 'normal'; render(); };
+      document.getElementById('btn-modo-casa').onclick = () => { modoBussola = 'casa'; render(); };
+      document.getElementById('btn-sensores').onclick = ativarSensoresOrientacao;
     }
 
     function render() {
