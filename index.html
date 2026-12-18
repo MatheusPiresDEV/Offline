@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#151922" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>Caderno de Álbuns Offline</title>
+  <style>
+    :root {
+      --bg: #0e1015;
+      --card: #151922;
+      --card-2: #1d2230;
+      --text: #eef2f7;
+      --muted: #9aa5b4;
+      --accent: #7c5cff;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --cyan: #38bdf8;
+      --pink: #f472b6;
+      --border: #2a3142;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 92px;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(21, 25, 34, 0.96);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 14px;
+    }
+    .top-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+    header h1 { margin: 0; font-size: 1.05rem; }
+    .offline-tag {
+      font-size: 0.72rem;
+      color: var(--green);
+      background: #12261c;
+      border: 1px solid #1f4d36;
+      padding: 3px 8px;
+      border-radius: 999px;
+    }
+    .tabs { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .tab {
+      background: var(--card-2);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 6px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .tab.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+    main { max-width: 640px; margin: 0 auto; padding: 14px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .album-head { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+    .album-title { margin: 0; font-size: 1rem; font-weight: 700; }
+    .album-meta { margin: 3px 0 0; font-size: 0.8rem; color: var(--muted); }
+    .score-box { text-align: right; min-width: 82px; }
+    .score-pct { font-size: 1.08rem; font-weight: 800; color: var(--green); }
+    .score-int { font-size: 0.74rem; color: var(--muted); }
+    .pill {
+      display: inline-block;
+      font-size: 0.68rem;
+      padding: 2px 7px;
+      border-radius: 999px;
+      margin-left: 6px;
+      background: #252b3d;
+      color: #c7d2fe;
+      vertical-align: middle;
+    }
+    .pill.reaud { background: #3b2b16; color: #fde68a; }
+    .gps-info {
+      margin-top: 8px;
+      font-size: 0.78rem;
+      color: var(--cyan);
+      background: #0f202b;
+      border: 1px solid #1d445c;
+      border-radius: 9px;
+      padding: 7px 10px;
+    }
+    .gauge-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background: #10141d;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 10px 10px;
+      margin-top: 10px;
+    }
+    .speed-digital {
+      margin-top: -8px;
+      text-align: center;
+    }
+    .speed-kmh { font-size: 2rem; font-weight: 800; color: var(--text); line-height: 1.05; }
+    .speed-sub { font-size: 0.82rem; color: var(--cyan); margin-top: 2px; }
+    .gps-stat {
+      font-size: 0.92rem;
+      color: var(--text);
+      background: var(--card-2);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      margin-top: 8px;
+    }
+    .gps-stat .lbl { font-size: 0.74rem; color: var(--muted); margin-bottom: 3px; }
+    .gps-stat .val { font-weight: 700; color: var(--cyan); }
+    .badges-line { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .badge {
+      font-size: 0.72rem;
+      padding: 3px 8px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+    }
+    .badge.fav { color: var(--pink); border-color: #6b2b4c; background: #291320; }
+    .badge.flag { color: var(--amber); border-color: #6b4e16; background: #292010; }
+    .badge.dl { color: var(--cyan); border-color: #1c5573; background: #102430; }
+    .badge.ign { color: var(--muted); border-style: dashed; }
+    .obs {
+      margin-top: 9px;
+      background: var(--card-2);
+      border-radius: 10px;
+      padding: 9px 11px;
+      font-size: 0.84rem;
+      color: #d6dde8;
+      white-space: pre-wrap;
+    }
+    .tracks-preview { margin-top: 9px; display: flex; flex-direction: column; gap: 5px; }
+    .track-chip {
+      font-size: 0.8rem;
+      background: #11151d;
+      border: 1px solid #232938;
+      border-radius: 8px;
+      padding: 6px 9px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .track-chip.ignored { opacity: 0.55; text-decoration: line-through; }
+    .dl-tag {
+      font-size: 0.68rem;
+      color: var(--cyan);
+      border: 1px solid #1c5573;
+      background: #102430;
+      padding: 1px 6px;
+      border-radius: 6px;
+      margin-left: 6px;
+    }
+    .card-actions { display: flex; flex-wrap: wrap; gap: 7px; justify-content: flex-end; margin-top: 11px; }
+    button {
+      border: 0;
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      color: var(--text);
+      background: var(--card-2);
+      cursor: pointer;
+    }
+    button.primary { background: var(--accent); color: #fff; }
+    button.danger { background: #3c1b22; color: #fecaca; }
+    button.ghost { background: transparent; border: 1px solid var(--border); color: var(--muted); }
+    button.small { padding: 6px 10px; font-size: 0.78rem; border-radius: 8px; }
+    .empty { text-align: center; color: var(--muted); padding: 42px 16px; }
+    .fab {
+      position: fixed;
+      right: 16px;
+      bottom: 18px;
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #fff;
+      font-size: 1.8rem;
+      box-shadow: 0 8px 24px rgba(124, 92, 255, 0.42);
+      z-index: 25;
+    }
+    .modal-bg {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.74);
+      display: none;
+      align-items: flex-end;
+      justify-content: center;
+      z-index: 40;
+    }
+    .modal-bg.open { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 640px;
+      max-height: 92vh;
+      overflow-y: auto;
+      background: var(--card);
+      border-top-left-radius: 20px;
+      border-top-right-radius: 20px;
+      border: 1px solid var(--border);
+      padding: 16px;
+    }
+    .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .modal-head h2 { margin: 0; font-size: 1.04rem; }
+    label { display: block; font-size: 0.78rem; color: var(--muted); margin: 10px 0 4px; }
+    input, select, textarea {
+      width: 100%;
+      background: var(--card-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 0.94rem;
+      font-family: inherit;
+    }
+    textarea { min-height: 64px; resize: vertical; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .track-card {
+      background: #11141c;
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 9px;
+      margin-bottom: 8px;
+    }
+    .track-top { display: grid; grid-template-columns: 1fr 118px 34px; gap: 6px; align-items: center; }
+    .track-top input { padding: 8px 9px; font-size: 0.88rem; }
+    .track-top select { padding: 8px 4px; font-size: 0.82rem; }
+    .track-flags { display: grid; grid-template-columns: repeat(4, 1fr); gap: 5px; margin-top: 7px; }
+    .flag-btn {
+      padding: 6px 4px;
+      font-size: 0.73rem;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      color: var(--muted);
+    }
+    .flag-btn.on-ign { background: #2c2d36; color: #fff; border-color: #6b7280; }
+    .flag-btn.on-fav { background: #3b162a; color: var(--pink); border-color: var(--pink); }
+    .flag-btn.on-sig { background: #3b2a0f; color: var(--amber); border-color: var(--amber); }
+    .flag-btn.on-dl  { background: #102a3b; color: var(--cyan); border-color: var(--cyan); }
+    .live-scores {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin: 12px 0;
+      background: #10131b;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      text-align: center;
+    }
+    .live-scores .val { font-size: 1.15rem; font-weight: 800; color: var(--green); }
+    .live-scores .lbl { font-size: 0.72rem; color: var(--muted); }
+    .catalog-band {
+      border: 1px solid var(--border);
+      background: var(--card-2);
+      border-radius: 12px;
+      padding: 10px;
+      margin-bottom: 9px;
+    }
+    .catalog-band-title { font-weight: 700; font-size: 0.92rem; margin-bottom: 7px; }
+    .catalog-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+    .modal-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 88px;
+      transform: translateX(-50%);
+      background: #1f2937;
+      color: #fff;
+      border: 1px solid #374151;
+      padding: 9px 14px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      z-index: 70;
+      display: none;
+    }
+    .toast.show { display: block; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="top-row">
+      <h1>Caderno de Álbuns</h1>
+      <span class="offline-tag">PWA + GPS</span>
+    </div>
+    <div class="tabs">
+      <button class="tab active" data-tab="albuns">Álbuns</button>
+      <button class="tab" data-tab="gps">GPS</button>
+    </div>
+  </header>
+
+  <main id="conteudo"></main>
+
+  <button class="fab" id="btn-novo" aria-label="Novo álbum">+</button>
+
+  <div class="modal-bg" id="modal-album">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="modal-album-titulo">Novo Álbum</h2>
+        <button class="ghost small" id="fechar-album">Fechar</button>
+      </div>
+      <form id="form-album">
+        <input type="hidden" id="edit-id" />
+        <button type="button" class="ghost small" id="btn-abrir-catalogo" style="width:100%; margin-top:4px;">
+          Catálogo rápido (banda / álbum / lançamento / duração)
+        </button>
+        <label>Artista *</label>
+        <input id="artista" required placeholder="Ex: Metallica" />
+        <label>Álbum *</label>
+        <input id="album" required placeholder="Ex: Metallica (Black Album)" />
+        <div class="row-2">
+          <div>
+            <label>Lançamento</label>
+            <input id="ano" placeholder="Ex: 1991-08-12" />
+          </div>
+          <div>
+            <label>Duração</label>
+            <input id="duracao" placeholder="Ex: 62:37" />
+          </div>
+        </div>
+        <div class="row-2">
+          <div>
+            <label>Tipo</label>
+            <select id="tipo">
+              <option value="inedita">Inédita</option>
+              <option value="reaudicao">Ré-audição</option>
+            </select>
+          </div>
+          <div>
+            <label>Data da audição</label>
+            <input id="data" type="date" />
+          </div>
+        </div>
+        <label>Músicas, Notas e Modais (Ignorar / Favorita / Sinalizar / Baixar)</label>
+        <div id="faixas-lista"></div>
+        <button type="button" class="ghost small" id="btn-add-faixa" style="width:100%;">+ Adicionar faixa</button>
+        <div class="live-scores">
+          <div>
+            <div class="val" id="prev-pct">0.0%</div>
+            <div class="lbl">Proporcional (sem ignoradas)</div>
+          </div>
+          <div>
+            <div class="val" id="prev-int">0</div>
+            <div class="lbl">Inteira (curiosidade)</div>
+          </div>
+        </div>
+        <label>Observações gerais</label>
+        <textarea id="observacoes" placeholder="Passagens de som, destaques, impressões..."></textarea>
+        <div class="modal-actions">
+          <button type="button" class="ghost" id="cancelar-album">Cancelar</button>
+          <button type="submit" class="primary">Salvar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-bg" id="modal-catalogo">
+    <div class="modal">
+      <div class="modal-head">
+        <h2>Catálogo Rápido</h2>
+        <button class="ghost small" id="fechar-catalogo">Fechar</button>
+      </div>
+      <div id="catalogo-lista"></div>
+    </div>
+  </div>
+
+  <div class="modal-bg" id="modal-flag">
+    <div class="modal">
+      <div class="modal-head">
+        <h2 id="flag-titulo">Nota da marcação</h2>
+        <button class="ghost small" id="fechar-flag">Fechar</button>
+      </div>
+      <label>Observação rápida</label>
+      <textarea id="flag-texto" placeholder="Ex: passagem de som de 8s, rever refrão, baixar FLAC..."></textarea>
+      <div class="modal-actions">
+        <button type="button" class="ghost" id="cancelar-flag">Cancelar</button>
+        <button type="button" class="primary" id="salvar-flag">Aplicar</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(() => {});
+      });
+    }
+
+    const STORAGE_KEY = 'caderno_albuns_pwa_v1';
+    const LAST_GPS_KEY = 'caderno_ultimo_gps_v1';
+    const CASA_FIXA = { lat: -25.37516, lon: -49.19349 };
+    const VELOCIDADE_MAX_ESCALA = 60; // km/h no ponteiro
+
+    const PESO_NOTAS = {
+      "Foda": 10, "Otimaa": 9, "Otima": 8, "Boa": 7,
+      "+-": 6, "Desgracera": 5, "Pessima": 2, "Funk": -1
+    };
+    const NOTAS = Object.keys(PESO_NOTAS);
+
+    const CATALOGO = [
+      {
+        banda: "Dire Straits",
+        albuns: [
+          { nome: "Brothers in Arms", lancamento: "1985-05-13", duracao: "55:07 (CD) / 47:21 (LP)" },
+          { nome: "On Every Street", lancamento: "1991-09-09", duracao: "60:16" }
+        ]
+      },
+      {
+        banda: "Exodus",
+        albuns: [
+          { nome: "Bonded by Blood", lancamento: "1985-04-05", duracao: "40:49" },
+          { nome: "Fabulous Disaster", lancamento: "1989-01-30", duracao: "" }
+        ]
+      },
+      {
+        banda: "Kreator",
+        albuns: [
+          { nome: "Pleasure to Kill", lancamento: "1986-11", duracao: "38:42" },
+          { nome: "Coma of Souls", lancamento: "1990-11-06", duracao: "44:45" }
+        ]
+      },
+      {
+        banda: "Slayer",
+        albuns: [
+          { nome: "Hell Awaits", lancamento: "1985-04-08", duracao: "37:11" },
+          { nome: "Seasons in the Abyss", lancamento: "1990-10-09", duracao: "42:27" }
+        ]
+      },
+      {
+        banda: "Led Zeppelin",
+        albuns: [
+          { nome: "Led Zeppelin III", lancamento: "1970-10-05", duracao: "43:04" },
+          { nome: "Houses of the Holy", lancamento: "1973-03-28", duracao: "40:58" }
+        ]
+      },
+      {
+        banda: "Sabaton",
+        albuns: [
+          { nome: "The Last Stand", lancamento: "2016-08-19", duracao: "44:31" },
+          { nome: "The Art of War", lancamento: "2008-05-30", duracao: "49:54" }
+        ]
+      },
+      {
+        banda: "Metallica",
+        albuns: [{ nome: "Metallica (Black Album)", lancamento: "1991-08-12", duracao: "62:37" }]
+      },
+      {
+        banda: "Pink Floyd",
+        albuns: [{ nome: "The Dark Side of the Moon", lancamento: "1973-03-01", duracao: "42:49" }]
+      },
+      {
+        banda: "Iron Maiden",
+        albuns: [{ nome: "Seventh Son of a Seventh Son", lancamento: "1988-04-11", duracao: "43:57" }]
+      },
+      {
+        banda: "Control Denied",
+        albuns: [{ nome: "The Fragile Art of Existence", lancamento: "1999-11-30", duracao: "50:46" }]
+      },
+      { banda: "Black Sabbath", albuns: [] }
+    ];
+
+    let abaAtual = 'albuns';
+    let faixasDraft = [];
+    let flagContext = null;
+    let watchId = null;
+    let gpsStatusMsg = 'Aguardando sinal contínuo...';
+
+    const ler = () => {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+      catch { return []; }
+    };
+    const salvar = (dados) => localStorage.setItem(STORAGE_KEY, JSON.stringify(dados));
+    const lerUltimoGps = () => {
+      try { return JSON.parse(localStorage.getItem(LAST_GPS_KEY) || 'null'); }
+      catch { return null; }
+    };
+    const hoje = () => new Date().toISOString().slice(0, 10);
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => el.classList.remove('show'), 2200);
+    }
+
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const toRad = (v) => (v * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 +
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function atualizarPonteiro(kmh) {
+      const needle = document.getElementById('gps-needle');
+      if (!needle) return;
+      const clamped = Math.max(0, Math.min(VELOCIDADE_MAX_ESCALA, Number(kmh) || 0));
+      const angle = -120 + (clamped / VELOCIDADE_MAX_ESCALA) * 240;
+      needle.setAttribute('transform', `rotate(${angle.toFixed(1)} 110 110)`);
+    }
+
+    function iniciarWatchGps() {
+      if (watchId !== null || !navigator.geolocation) return;
+      gpsStatusMsg = 'Rastreando continuamente...';
+      watchId = navigator.geolocation.watchPosition(
+        (pos) => {
+          const { latitude, longitude, speed } = pos.coords;
+          const anterior = lerUltimoGps();
+          let kmh = null;
+          let estimada = false;
+
+          if (typeof speed === 'number' && !isNaN(speed) && speed >= 0) {
+            kmh = Number((speed * 3.6).toFixed(1));
+          } else if (anterior && anterior.ts && pos.timestamp > anterior.ts) {
+            const dtHoras = (pos.timestamp - anterior.ts) / 3600000;
+            if (dtHoras > 0.0005 && dtHoras < 1) {
+              const dist = haversineKm(anterior.lat, anterior.lon, latitude, longitude);
+              const calc = dist / dtHoras;
+              if (calc >= 0 && calc <= 120) {
+                kmh = Number(calc.toFixed(1));
+                estimada = true;
+              }
+            }
+          }
+
+          const nos = kmh !== null ? Number((kmh / 1.852).toFixed(1)) : null;
+          const dado = { lat: latitude, lon: longitude, kmh, nos, estimada, ts: pos.timestamp || Date.now() };
+          localStorage.setItem(LAST_GPS_KEY, JSON.stringify(dado));
+          gpsStatusMsg = estimada ? 'Ativo (velocidade estimada por deslocamento)' : 'Ativo (sinal contínuo)';
+          if (abaAtual === 'gps') render();
+        },
+        (err) => {
+          gpsStatusMsg = 'Erro/bloqueio: ' + (err.message || 'sem permissão');
+          if (abaAtual === 'gps') render();
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 1000 }
+      );
+    }
+
+    function pararWatchGps() {
+      if (watchId !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+      }
+    }
+
+    function formatarGpsTexto(g) {
+      if (!g) return 'Nenhuma coordenada registrada.';
+      const dist = haversineKm(CASA_FIXA.lat, CASA_FIXA.lon, g.lat, g.lon);
+      const partes = [`${g.lat.toFixed(5)}, ${g.lon.toFixed(5)}`, `~${dist.toFixed(1)} km de casa`];
+      if (g.kmh !== null && g.kmh !== undefined) {
+        partes.push(`${g.kmh} km/h (${g.nos} nós)`);
+      }
+      return partes.join(' • ');
+    }
+
+    function calcularNotas(faixas) {
+      const validas = (faixas || []).filter(f => !f.ignorar);
+      if (!validas.length) return { soma: 0, pct: 0, qtd: 0 };
+      const soma = validas.reduce((acc, f) => acc + (PESO_NOTAS[f.nota] ?? 0), 0);
+      const pct = Number(((soma / validas.length) * 10).toFixed(1));
+      return { soma, pct, qtd: validas.length };
+    }
+
+    function novaFaixa(nome = '', nota = 'Boa') {
+      return { nome, nota, ignorar: false, favorita: false, sinalizada: false, baixar: false, notaFlag: '' };
+    }
+
+    function renderFaixasDraft() {
+      const box = document.getElementById('faixas-lista');
+      box.innerHTML = '';
+      faixasDraft.forEach((f, idx) => {
+        const card = document.createElement('div');
+        card.className = 'track-card';
+        const top = document.createElement('div');
+        top.className = 'track-top';
+        const inp = document.createElement('input');
+        inp.placeholder = `Faixa ${idx + 1}`;
+        inp.value = f.nome;
+        inp.oninput = (e) => { f.nome = e.target.value; };
+        const sel = document.createElement('select');
+        NOTAS.forEach(n => {
+          const o = document.createElement('option');
+          o.value = n;
+          o.textContent = `${n} (${PESO_NOTAS[n]})`;
+          if (n === f.nota) o.selected = true;
+          sel.appendChild(o);
+        });
+        sel.onchange = (e) => { f.nota = e.target.value; atualizarPreview(); };
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'danger small';
+        del.textContent = '×';
+        del.onclick = () => { faixasDraft.splice(idx, 1); renderFaixasDraft(); };
+        top.append(inp, sel, del);
+        const flags = document.createElement('div');
+        flags.className = 'track-flags';
+        [
+          { key: 'ignorar', label: 'Ignorar', cls: 'on-ign' },
+          { key: 'favorita', label: 'Favorita', cls: 'on-fav' },
+          { key: 'sinalizada', label: 'Sinalizar', cls: 'on-sig' },
+          { key: 'baixar', label: 'Baixar', cls: 'on-dl' }
+        ].forEach(d => {
+          const b = document.createElement('button');
+          b.type = 'button';
+          b.className = 'flag-btn' + (f[d.key] ? ' ' + d.cls : '');
+          b.textContent = d.label;
+          b.onclick = () => {
+            const ativando = !f[d.key];
+            f[d.key] = ativando;
+            if (ativando && (d.key === 'sinalizada' || d.key === 'baixar' || d.key === 'ignorar')) {
+              abrirModalFlag(idx, d.label);
+            } else {
+              renderFaixasDraft();
+            }
+          };
+          flags.appendChild(b);
+        });
+        card.append(top, flags);
+        if (f.notaFlag) {
+          const note = document.createElement('div');
+          note.style.cssText = 'margin-top:6px; font-size:0.75rem; color:var(--muted);';
+          note.textContent = `Obs: ${f.notaFlag}`;
+          card.appendChild(note);
+        }
+        box.appendChild(card);
+      });
+      atualizarPreview();
+    }
+
+    function atualizarPreview() {
+      const { soma, pct } = calcularNotas(faixasDraft);
+      document.getElementById('prev-pct').textContent = `${pct.toFixed(1)}%`;
+      document.getElementById('prev-int').textContent = `${soma}`;
+    }
+
+    function abrirModalFlag(trackIndex, label) {
+      flagContext = { trackIndex };
+      document.getElementById('flag-titulo').textContent = `${label} — ${faixasDraft[trackIndex]?.nome || 'Faixa'}`;
+      document.getElementById('flag-texto').value = faixasDraft[trackIndex]?.notaFlag || '';
+      document.getElementById('modal-flag').classList.add('open');
+    }
+
+    function fecharModalFlag() {
+      flagContext = null;
+      document.getElementById('modal-flag').classList.remove('open');
+      renderFaixasDraft();
+    }
+    document.getElementById('salvar-flag').onclick = () => {
+      if (flagContext) faixasDraft[flagContext.trackIndex].notaFlag = document.getElementById('flag-texto').value.trim();
+      fecharModalFlag();
+    };
+    document.getElementById('fechar-flag').onclick = fecharModalFlag;
+    document.getElementById('cancelar-flag').onclick = fecharModalFlag;
+
+    function renderAbaGps(box) {
+      const ultimo = lerUltimoGps();
+      const kmh = ultimo && ultimo.kmh !== null && ultimo.kmh !== undefined ? ultimo.kmh : 0;
+      const nos = ultimo && ultimo.nos !== null && ultimo.nos !== undefined ? ultimo.nos : '—';
+      const dist = ultimo ? haversineKm(CASA_FIXA.lat, CASA_FIXA.lon, ultimo.lat, ultimo.lon) : null;
+
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `
+        <h2 style="margin:0 0 4px; font-size:1rem;">Velocímetro & GPS Contínuo</h2>
+        <div style="font-size:0.78rem; color:var(--muted);">${gpsStatusMsg}</div>
+
+        <div class="gauge-wrap">
+          <svg width="220" height="135" viewBox="0 0 220 135" aria-label="Velocímetro">
+            <path d="M 28 112 A 86 86 0 1 1 192 112" fill="none" stroke="#262e40" stroke-width="14" stroke-linecap="round" />
+            <path d="M 28 112 A 86 86 0 1 1 192 112" fill="none" stroke="#38bdf8" stroke-width="4" stroke-dasharray="6 18" opacity="0.55" />
+            <g id="gps-needle" transform="rotate(-120 110 110)">
+              <line x1="110" y1="110" x2="110" y2="34" stroke="#7c5cff" stroke-width="4" stroke-linecap="round" />
+              <circle cx="110" cy="110" r="8" fill="#eef2f7" />
+            </g>
+          </svg>
+          <div class="speed-digital">
+            <div class="speed-kmh">${ultimo && ultimo.kmh !== null ? kmh.toFixed(1) : '—'} <span style="font-size:0.95rem; color:var(--muted);">km/h</span></div>
+            <div class="speed-sub">${nos !== '—' ? `${nos} nós` : 'aguardando velocidade'} ${ultimo && ultimo.estimada ? '(est.)' : ''}</div>
+          </div>
+        </div>
+
+        <div class="gps-stat">
+          <div class="lbl">Casa (fixa)</div>
+          <div class="val">${CASA_FIXA.lat.toFixed(5)}, ${CASA_FIXA.lon.toFixed(5)}</div>
+        </div>
+        <div class="gps-stat">
+          <div class="lbl">Posição atual</div>
+          <div class="val">${ultimo ? `${ultimo.lat.toFixed(5)}, ${ultimo.lon.toFixed(5)}` : 'Sem leitura ainda'}</div>
+        </div>
+        <div class="gps-stat">
+          <div class="lbl">Distância estimada até casa</div>
+          <div class="val">${dist !== null ? `~${dist.toFixed(1)} km` : '—'}</div>
+        </div>
+      `;
+      box.appendChild(card);
+      atualizarPonteiro(kmh);
+    }
+
+    function render() {
+      const box = document.getElementById('conteudo');
+      const fab = document.getElementById('btn-novo');
+      box.innerHTML = '';
+
+      if (abaAtual === 'gps') {
+        fab.style.display = 'none';
+        iniciarWatchGps();
+        renderAbaGps(box);
+        return;
+      }
+
+      pararWatchGps();
+      fab.style.display = 'block';
+      const dados = ler().sort((a, b) => (b.atualizado || 0) - (a.atualizado || 0));
+
+      if (!dados.length) {
+        box.innerHTML = '<div class="empty">Nenhum álbum salvo ainda.<br>Toque no <strong>+</strong> para começar.</div>';
+        return;
+      }
+
+      dados.forEach(item => {
+        const faixas = item.faixas || [];
+        const { soma, pct } = calcularNotas(faixas);
+        const favCount = faixas.filter(f => f.favorita).length;
+        const sigCount = faixas.filter(f => f.sinalizada).length;
+        const dlCount = faixas.filter(f => f.baixar).length;
+        const ignCount = faixas.filter(f => f.ignorar).length;
+
+        const card = document.createElement('div');
+        card.className = 'card';
+        const pill = item.tipo === 'reaudicao'
+          ? '<span class="pill reaud">Ré-audição</span>'
+          : '<span class="pill">Inédita</span>';
+        const metaParts = [item.artista];
+        if (item.ano) metaParts.push(item.ano);
+        if (item.duracao) metaParts.push(item.duracao);
+        if (item.data) metaParts.push(item.data);
+
+        const gpsHtml = item.gps ? `<div class="gps-info">📍 ${formatarGpsTexto(item.gps)}</div>` : '';
+        const badgesHtml = (favCount || sigCount || dlCount || ignCount)
+          ? `<div class="badges-line">
+              ${favCount ? `<span class="badge fav">★ ${favCount} favorita(s)</span>` : ''}
+              ${sigCount ? `<span class="badge flag">! ${sigCount} sinalizada(s)</span>` : ''}
+              ${dlCount ? `<span class="badge dl">↓ ${dlCount} baixar</span>` : ''}
+              ${ignCount ? `<span class="badge ign">⊘ ${ignCount} ignorada(s)</span>` : ''}
+            </div>`
+          : '';
+        const tracksHtml = faixas.length
+          ? `<div class="tracks-preview">${faixas.map((f, i) => `
+              <div class="track-chip ${f.ignorar ? 'ignored' : ''}">
+                <span>
+                  ${i + 1}. ${f.nome || 'Faixa ' + (i + 1)}
+                  ${f.favorita ? '★' : ''} ${f.sinalizada ? '!' : ''}
+                  ${f.baixar ? '<span class="dl-tag">↓ Baixar</span>' : ''}
+                </span>
+                <strong>${f.ignorar ? 'Ignorada' : f.nota}</strong>
+              </div>
+            `).join('')}</div>`
+          : '';
+
+        card.innerHTML = `
+          <div class="album-head">
+            <div>
+              <p class="album-title">${item.album}${pill}</p>
+              <p class="album-meta">${metaParts.join(' • ')}</p>
+            </div>
+            <div class="score-box">
+              <div class="score-pct">${pct.toFixed(1)}%</div>
+              <div class="score-int">Inteira: ${soma}</div>
+            </div>
+          </div>
+          ${gpsHtml}
+          ${badgesHtml}
+          ${item.observacoes ? `<div class="obs">${item.observacoes}</div>` : ''}
+          ${tracksHtml}
+          <div class="card-actions">
+            <button class="ghost small" data-edit="${item.id}">Editar</button>
+            <button class="danger small" data-del="${item.id}">Apagar</button>
+          </div>
+        `;
+        box.appendChild(card);
+      });
+
+      box.querySelectorAll('[data-edit]').forEach(b => b.onclick = () => abrirEdicao(b.dataset.edit));
+      box.querySelectorAll('[data-del]').forEach(b => b.onclick = () => apagar(b.dataset.del));
+    }
+
+    function apagar(id) {
+      if (!confirm('Apagar este álbum?')) return;
+      salvar(ler().filter(x => x.id !== id));
+      render();
+    }
+
+    const modalAlbum = document.getElementById('modal-album');
+    function abrirNovo() {
+      document.getElementById('modal-album-titulo').textContent = 'Novo Álbum';
+      document.getElementById('form-album').reset();
+      document.getElementById('edit-id').value = '';
+      document.getElementById('data').value = hoje();
+      faixasDraft = [novaFaixa('', 'Boa')];
+      renderFaixasDraft();
+      modalAlbum.classList.add('open');
+    }
+
+    function abrirEdicao(id) {
+      const item = ler().find(x => x.id === id);
+      if (!item) return;
+      document.getElementById('modal-album-titulo').textContent = 'Editar Álbum';
+      document.getElementById('edit-id').value = item.id;
+      document.getElementById('artista').value = item.artista || '';
+      document.getElementById('album').value = item.album || '';
+      document.getElementById('ano').value = item.ano || '';
+      document.getElementById('duracao').value = item.duracao || '';
+      document.getElementById('tipo').value = item.tipo || 'inedita';
+      document.getElementById('data').value = item.data || hoje();
+      document.getElementById('observacoes').value = item.observacoes || '';
+      faixasDraft = (item.faixas && item.faixas.length) ? JSON.parse(JSON.stringify(item.faixas)) : [novaFaixa('', 'Boa')];
+      renderFaixasDraft();
+      modalAlbum.classList.add('open');
+    }
+
+    document.getElementById('form-album').onsubmit = (e) => {
+      e.preventDefault();
+      const dados = ler();
+      const editId = document.getElementById('edit-id').value;
+      const existente = editId ? dados.find(x => x.id === editId) : null;
+      const id = editId || ('id_' + Date.now());
+      const registro = {
+        id,
+        artista: document.getElementById('artista').value.trim(),
+        album: document.getElementById('album').value.trim(),
+        ano: document.getElementById('ano').value.trim(),
+        duracao: document.getElementById('duracao').value.trim(),
+        tipo: document.getElementById('tipo').value,
+        data: document.getElementById('data').value || hoje(),
+        observacoes: document.getElementById('observacoes').value.trim(),
+        gps: existente ? existente.gps : lerUltimoGps(),
+        faixas: JSON.parse(JSON.stringify(faixasDraft)),
+        atualizado: Date.now()
+      };
+      const i = dados.findIndex(x => x.id === id);
+      if (i >= 0) dados[i] = registro;
+      else dados.push(registro);
+      salvar(dados);
+      modalAlbum.classList.remove('open');
+      abaAtual = 'albuns';
+      atualizarAbas();
+      render();
+      toast('Salvo!');
+    };
+
+    const modalCat = document.getElementById('modal-catalogo');
+    function renderCatalogo() {
+      const box = document.getElementById('catalogo-lista');
+      box.innerHTML = '';
+      CATALOGO.forEach(entry => {
+        const div = document.createElement('div');
+        div.className = 'catalog-band';
+        const chips = document.createElement('div');
+        chips.className = 'catalog-chips';
+        const bBand = document.createElement('button');
+        bBand.type = 'button';
+        bBand.className = 'primary small';
+        bBand.textContent = `Usar ${entry.banda}`;
+        bBand.onclick = () => { document.getElementById('artista').value = entry.banda; modalCat.classList.remove('open'); };
+        chips.appendChild(bBand);
+        entry.albuns.forEach(alb => {
+          const bAlb = document.createElement('button');
+          bAlb.type = 'button';
+          bAlb.className = 'ghost small';
+          bAlb.textContent = `${alb.nome} (${alb.lancamento})`;
+          bAlb.onclick = () => {
+            document.getElementById('artista').value = entry.banda;
+            document.getElementById('album').value = alb.nome;
+            document.getElementById('ano').value = alb.lancamento || '';
+            document.getElementById('duracao').value = alb.duracao || '';
+            modalCat.classList.remove('open');
+          };
+          chips.appendChild(bAlb);
+        });
+        div.innerHTML = `<div class="catalog-band-title">${entry.banda}</div>`;
+        div.appendChild(chips);
+        box.appendChild(div);
+      });
+    }
+
+    function atualizarAbas() {
+      document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === abaAtual));
+    }
+    document.querySelectorAll('.tab').forEach(t => {
+      t.onclick = () => {
+        abaAtual = t.dataset.tab;
+        atualizarAbas();
+        render();
+      };
+    });
+
+    document.getElementById('btn-abrir-catalogo').onclick = () => { renderCatalogo(); modalCat.classList.add('open'); };
+    document.getElementById('fechar-catalogo').onclick = () => modalCat.classList.remove('open');
+    document.getElementById('btn-novo').onclick = abrirNovo;
+    document.getElementById('fechar-album').onclick = () => modalAlbum.classList.remove('open');
+    document.getElementById('cancelar-album').onclick = () => modalAlbum.classList.remove('open');
+    document.getElementById('btn-add-faixa').onclick = () => { faixasDraft.push(novaFaixa('', 'Boa')); renderFaixasDraft(); };
+
+    render();
+  </script>
+</body>
+</html>

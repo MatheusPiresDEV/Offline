@@ -1,0 +1,9 @@
+{
+  "name": "Caderno de Álbuns Offline",
+  "short_name": "Caderno",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0e1015",
+  "theme_color": "#151922",
+  "icons": []
+}
